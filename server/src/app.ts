@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import cookieParser from 'cookie-parser';
+import path from 'node:path';
 import express, { type ErrorRequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
@@ -25,7 +26,7 @@ const redact = (body: any): any => (body && typeof body === 'object' ? Object.fr
 
 export function createApp() {
   const app = express();
-  app.set('trust proxy', 'loopback');
+  app.set('trust proxy', config.trustProxy);
   app.disable('x-powered-by');
   app.use(helmet());
   app.use('/api', rateLimit({ windowMs: 60_000, limit: config.env === 'test' ? 100000 : 600, standardHeaders: true, legacyHeaders: false }));
@@ -58,6 +59,15 @@ export function createApp() {
   app.use('/api/admin', admin);
   app.use('/api', dashboard, masters, vehicles, bills, purchases, inventory, sales, finance, reports);
   app.use('/api', () => { throw new AppError('Endpoint not found.', 404); });
+
+  if (config.webDir) {
+    const root = path.resolve(config.webDir);
+    // Asset file names carry a content hash, so they can be cached for good.
+    app.use('/assets', express.static(path.join(root, 'assets'), { immutable: true, maxAge: '1y' }), (_req, res) => void res.status(404).end());
+    app.use(express.static(root));
+    // Every other page address is handled by the front end's router.
+    app.use((req, res, next) => (req.method === 'GET' && req.accepts('html') ? res.sendFile(path.join(root, 'index.html')) : next()));
+  }
 
   const onError: ErrorRequestHandler = (err, _req, res, _next) => {
     let status = 500, message = 'Something went wrong. Please try again.';

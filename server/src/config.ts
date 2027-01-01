@@ -16,5 +16,9 @@ export const config = {
   uploadDir: process.env.UPLOAD_DIR ?? './uploads',
   backupDir: process.env.BACKUP_DIR ?? './backups',
   pgDump: process.env.PG_DUMP_PATH || 'pg_dump',
+  /** Built front end to serve from this process. Unset in development and behind Nginx. */
+  webDir: process.env.WEB_DIR,
+  /** Reverse proxies in front of the app: a hop count, or the default of loopback only. */
+  trustProxy: /^\d+$/.test(process.env.TRUST_PROXY ?? '') ? Number(process.env.TRUST_PROXY) : 'loopback',
 };
 if (config.jwtSecret.length < 32) throw new Error('JWT_SECRET must be at least 32 characters.');

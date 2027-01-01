@@ -4,7 +4,9 @@ Multi-warehouse inventory, purchasing, GST billing, delivery, retailer credit, d
 
 React, TypeScript, Vite and Tailwind on the front; Node.js, Express, Prisma and PostgreSQL behind.
 
-## Run it on Windows
+Deploying on Coolify: see [docs/COOLIFY.md](docs/COOLIFY.md).
+
+Run it on Windows
 
 Needs Node.js 20 or newer. A PostgreSQL install is not required for development.
 
