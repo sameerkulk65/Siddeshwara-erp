@@ -1,0 +1,749 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  WAREHOUSE_MANAGER
+  PURCHASE_MANAGER
+  INVENTORY_MANAGER
+  SALES_MANAGER
+  SALES_EXECUTIVE
+  BILLING_OPERATOR
+  ACCOUNTANT
+  DELIVERY_EXECUTIVE
+}
+
+enum MovementType {
+  OPENING
+  PURCHASE_RECEIPT
+  PURCHASE_RETURN
+  SALE
+  SALES_RETURN
+  TRANSFER_OUT
+  TRANSFER_IN
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+  DAMAGE_OUT
+  DAMAGE_IN
+  WRITE_OFF
+}
+
+enum PoStatus {
+  DRAFT
+  APPROVED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+enum TransferStatus {
+  REQUESTED
+  APPROVED
+  IN_TRANSIT
+  RECEIVED
+  REJECTED
+  CANCELLED
+}
+
+enum DeliveryStatus {
+  PENDING
+  PICKING
+  PACKED
+  ASSIGNED
+  DISPATCHED
+  DELIVERED
+  PARTIALLY_DELIVERED
+  CANCELLED
+}
+
+enum PayMethod {
+  CASH
+  UPI
+  BANK
+  NEFT
+  RTGS
+  CHEQUE
+}
+
+enum PayDirection {
+  IN
+  OUT
+}
+
+enum PaymentType {
+  CASH
+  CREDIT
+}
+
+enum SalesDocType {
+  INVOICE
+  DEBIT_NOTE
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  INCOME
+  EXPENSE
+}
+
+enum Restock {
+  GOOD
+  DAMAGED
+  NONE
+}
+
+model User {
+  id           Int             @id @default(autoincrement())
+  name         String
+  email        String          @unique
+  passwordHash String
+  role         Role
+  active       Boolean         @default(true)
+  allWarehouses Boolean        @default(false)
+  tokenVersion Int             @default(0)
+  failedLogins Int             @default(0)
+  lockedUntil  DateTime?
+  lastLoginAt  DateTime?
+  createdAt    DateTime        @default(now())
+  warehouses   UserWarehouse[]
+}
+
+model UserWarehouse {
+  userId      Int
+  warehouseId Int
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id])
+
+  @@id([userId, warehouseId])
+}
+
+model RolePermission {
+  role       Role
+  permission String
+
+  @@id([role, permission])
+}
+
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  userId    Int?
+  userName  String?
+  action    String
+  entity    String
+  entityId  String?
+  details   Json?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model Setting {
+  key   String @id
+  value Json
+}
+
+model Sequence {
+  key   String @id
+  value Int
+}
+
+model Attachment {
+  id           Int      @id @default(autoincrement())
+  storedName   String   @unique
+  originalName String
+  mime         String
+  size         Int
+  entity       String
+  entityId     Int
+  uploadedById Int
+  createdAt    DateTime @default(now())
+
+  @@index([entity, entityId])
+}
+
+model Category {
+  id       Int       @id @default(autoincrement())
+  name     String    @unique
+  products Product[]
+}
+
+model Brand {
+  id       Int       @id @default(autoincrement())
+  name     String    @unique
+  products Product[]
+}
+
+model Product {
+  id             Int             @id @default(autoincrement())
+  sku            String          @unique
+  name           String
+  barcode        String?         @unique
+  categoryId     Int
+  brandId        Int?
+  hsn            String
+  gstRate        Decimal         @db.Decimal(5, 2)
+  baseUnit       String
+  purchasePrice  Decimal         @db.Decimal(14, 4)
+  sellingPrice   Decimal         @db.Decimal(14, 4)
+  minStock       Decimal         @default(0) @db.Decimal(14, 3)
+  trackBatch     Boolean         @default(false)
+  trackExpiry    Boolean         @default(false)
+  active         Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  category       Category        @relation(fields: [categoryId], references: [id])
+  brand          Brand?          @relation(fields: [brandId], references: [id])
+  units          ProductUnit[]
+  retailerPrices RetailerPrice[]
+  batches        StockBatch[]
+}
+
+model ProductUnit {
+  id        Int     @id @default(autoincrement())
+  productId Int
+  unit      String
+  factor    Decimal @db.Decimal(14, 4)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, unit])
+}
+
+model Supplier {
+  id              Int             @id @default(autoincrement())
+  name            String
+  gstin           String?         @unique
+  stateCode       String
+  contactPerson   String?
+  phone           String
+  email           String?
+  address         String
+  city            String?
+  paymentTermDays Int             @default(30)
+  active          Boolean         @default(true)
+  createdAt       DateTime        @default(now())
+  purchaseOrders  PurchaseOrder[]
+}
+
+model Retailer {
+  id          Int             @id @default(autoincrement())
+  shopName    String
+  ownerName   String
+  gstin       String?
+  stateCode   String
+  phone       String
+  email       String?
+  address     String
+  city        String?
+  creditLimit Decimal         @default(0) @db.Decimal(14, 2)
+  creditDays  Int             @default(0)
+  active      Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  prices      RetailerPrice[]
+  invoices    SalesInvoice[]
+}
+
+model RetailerPrice {
+  retailerId Int
+  productId  Int
+  price      Decimal  @db.Decimal(14, 4)
+  retailer   Retailer @relation(fields: [retailerId], references: [id], onDelete: Cascade)
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([retailerId, productId])
+}
+
+model Warehouse {
+  id           Int             @id @default(autoincrement())
+  code         String          @unique
+  name         String
+  address      String
+  city         String?
+  stateCode    String
+  managerName  String?
+  contactPhone String?
+  active       Boolean         @default(true)
+  users        UserWarehouse[]
+  batches      StockBatch[]
+  vehicles     Vehicle[]
+}
+
+enum VehicleType {
+  LORRY
+  MINI_TRUCK
+  TEMPO
+  PICKUP
+  THREE_WHEELER
+  TWO_WHEELER
+}
+
+model Vehicle {
+  id              Int         @id @default(autoincrement())
+  number          String      @unique
+  type            VehicleType
+  make            String?
+  capacityKg      Int?
+  warehouseId     Int
+  driverName      String?
+  driverPhone     String?
+  insuranceExpiry DateTime?   @db.Date
+  fitnessExpiry   DateTime?   @db.Date
+  permitExpiry    DateTime?   @db.Date
+  pucExpiry       DateTime?   @db.Date
+  active          Boolean     @default(true)
+  warehouse       Warehouse   @relation(fields: [warehouseId], references: [id])
+}
+
+model StockBatch {
+  id          Int             @id @default(autoincrement())
+  productId   Int
+  warehouseId Int
+  batchNo     String
+  expiryDate  DateTime?       @db.Date
+  unitCost    Decimal         @db.Decimal(18, 6)
+  qty         Decimal         @db.Decimal(14, 3)
+  damaged     Boolean         @default(false)
+  receivedAt  DateTime        @default(now())
+  product     Product         @relation(fields: [productId], references: [id])
+  warehouse   Warehouse       @relation(fields: [warehouseId], references: [id])
+  movements   StockMovement[]
+
+  @@index([productId, warehouseId, damaged])
+}
+
+model StockMovement {
+  id          Int          @id @default(autoincrement())
+  productId   Int
+  warehouseId Int
+  batchId     Int
+  type        MovementType
+  qty         Decimal      @db.Decimal(14, 3)
+  unitCost    Decimal      @db.Decimal(18, 6)
+  refType     String
+  refId       Int?
+  refNo       String?
+  note        String?
+  userId      Int
+  date        DateTime     @db.Date
+  createdAt   DateTime     @default(now())
+  batch       StockBatch   @relation(fields: [batchId], references: [id])
+
+  @@index([productId, warehouseId])
+  @@index([date])
+}
+
+model PurchaseOrder {
+  id           Int                 @id @default(autoincrement())
+  number       String              @unique
+  supplierId   Int
+  warehouseId  Int
+  date         DateTime            @db.Date
+  expectedDate DateTime?           @db.Date
+  status       PoStatus            @default(DRAFT)
+  notes        String?
+  taxable      Decimal             @db.Decimal(14, 2)
+  tax          Decimal             @db.Decimal(14, 2)
+  total        Decimal             @db.Decimal(14, 2)
+  createdById  Int
+  createdAt    DateTime            @default(now())
+  supplier     Supplier            @relation(fields: [supplierId], references: [id])
+  lines        PurchaseOrderLine[]
+  grns         Grn[]
+}
+
+model PurchaseOrderLine {
+  id          Int           @id @default(autoincrement())
+  poId        Int
+  productId   Int
+  unit        String
+  factor      Decimal       @db.Decimal(14, 4)
+  qty         Decimal       @db.Decimal(14, 3)
+  receivedQty Decimal       @default(0) @db.Decimal(14, 3)
+  rate        Decimal       @db.Decimal(14, 4)
+  gstRate     Decimal       @db.Decimal(5, 2)
+  po          PurchaseOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
+}
+
+model Grn {
+  id                Int              @id @default(autoincrement())
+  number            String           @unique
+  poId              Int
+  supplierId        Int
+  warehouseId       Int
+  date              DateTime         @db.Date
+  supplierChallanNo String?
+  notes             String?
+  value             Decimal          @db.Decimal(14, 2)
+  createdById       Int
+  createdAt         DateTime         @default(now())
+  po                PurchaseOrder    @relation(fields: [poId], references: [id])
+  lines             GrnLine[]
+  invoice           PurchaseInvoice?
+}
+
+model GrnLine {
+  id           Int       @id @default(autoincrement())
+  grnId        Int
+  poLineId     Int
+  productId    Int
+  unit         String
+  factor       Decimal   @db.Decimal(14, 4)
+  receivedQty  Decimal   @db.Decimal(14, 3)
+  acceptedQty  Decimal   @db.Decimal(14, 3)
+  rejectedQty  Decimal   @db.Decimal(14, 3)
+  rejectReason String?
+  rate         Decimal   @db.Decimal(14, 4)
+  gstRate      Decimal   @db.Decimal(5, 2)
+  batchNo      String
+  expiryDate   DateTime? @db.Date
+  batchId      Int?
+  returnedQty  Decimal   @default(0) @db.Decimal(14, 3)
+  grn          Grn       @relation(fields: [grnId], references: [id])
+}
+
+model PurchaseInvoice {
+  id                Int                 @id @default(autoincrement())
+  number            String              @unique
+  supplierInvoiceNo String
+  grnId             Int                 @unique
+  supplierId        Int
+  warehouseId       Int
+  date              DateTime            @db.Date
+  dueDate           DateTime            @db.Date
+  taxable           Decimal             @db.Decimal(14, 2)
+  cgst              Decimal             @db.Decimal(14, 2)
+  sgst              Decimal             @db.Decimal(14, 2)
+  igst              Decimal             @db.Decimal(14, 2)
+  total             Decimal             @db.Decimal(14, 2)
+  paid              Decimal             @default(0) @db.Decimal(14, 2)
+  returned          Decimal             @default(0) @db.Decimal(14, 2)
+  createdAt         DateTime            @default(now())
+  grn               Grn                 @relation(fields: [grnId], references: [id])
+  allocations       PaymentAllocation[]
+  returns           PurchaseReturn[]
+
+  @@unique([supplierId, supplierInvoiceNo])
+}
+
+model PurchaseReturn {
+  id          Int                  @id @default(autoincrement())
+  number      String               @unique
+  invoiceId   Int
+  supplierId  Int
+  warehouseId Int
+  date        DateTime             @db.Date
+  reason      String
+  taxable     Decimal              @db.Decimal(14, 2)
+  cgst        Decimal              @db.Decimal(14, 2)
+  sgst        Decimal              @db.Decimal(14, 2)
+  igst        Decimal              @db.Decimal(14, 2)
+  total       Decimal              @db.Decimal(14, 2)
+  createdById Int
+  createdAt   DateTime             @default(now())
+  invoice     PurchaseInvoice      @relation(fields: [invoiceId], references: [id])
+  lines       PurchaseReturnLine[]
+}
+
+model PurchaseReturnLine {
+  id        Int            @id @default(autoincrement())
+  returnId  Int
+  grnLineId Int
+  productId Int
+  unit      String
+  qty       Decimal        @db.Decimal(14, 3)
+  rate      Decimal        @db.Decimal(14, 4)
+  gstRate   Decimal        @db.Decimal(5, 2)
+  taxable   Decimal        @db.Decimal(14, 2)
+  total     Decimal        @db.Decimal(14, 2)
+  ret       PurchaseReturn @relation(fields: [returnId], references: [id])
+}
+
+model StockTransfer {
+  id             Int                 @id @default(autoincrement())
+  number         String              @unique
+  fromId         Int
+  toId           Int
+  date           DateTime            @db.Date
+  status         TransferStatus      @default(REQUESTED)
+  notes          String?
+  vehicleNo      String?
+  requestedById  Int
+  approvedById   Int?
+  receivedById   Int?
+  approvedAt     DateTime?
+  dispatchedAt   DateTime?
+  receivedAt     DateTime?
+  createdAt      DateTime            @default(now())
+  lines          StockTransferLine[]
+}
+
+model StockTransferLine {
+  id          Int                  @id @default(autoincrement())
+  transferId  Int
+  productId   Int
+  unit        String
+  factor      Decimal              @db.Decimal(14, 4)
+  qty         Decimal              @db.Decimal(14, 3)
+  receivedQty Decimal?             @db.Decimal(14, 3)
+  transfer    StockTransfer        @relation(fields: [transferId], references: [id])
+  allocations TransferAllocation[]
+}
+
+model TransferAllocation {
+  id         Int               @id @default(autoincrement())
+  lineId     Int
+  batchNo    String
+  expiryDate DateTime?         @db.Date
+  unitCost   Decimal           @db.Decimal(18, 6)
+  qty        Decimal           @db.Decimal(14, 3)
+  receivedAt DateTime
+  line       StockTransferLine @relation(fields: [lineId], references: [id])
+}
+
+model SalesInvoice {
+  id                Int                 @id @default(autoincrement())
+  number            String              @unique
+  docType           SalesDocType        @default(INVOICE)
+  originalInvoiceId Int?
+  retailerId        Int
+  warehouseId       Int
+  date              DateTime            @db.Date
+  dueDate           DateTime            @db.Date
+  paymentType       PaymentType
+  priceInclusive    Boolean             @default(false)
+  placeOfSupply     String
+  interState        Boolean
+  discount          Decimal             @default(0) @db.Decimal(14, 2)
+  taxable           Decimal             @db.Decimal(14, 2)
+  cgst              Decimal             @db.Decimal(14, 2)
+  sgst              Decimal             @db.Decimal(14, 2)
+  igst              Decimal             @db.Decimal(14, 2)
+  roundOff          Decimal             @default(0) @db.Decimal(14, 2)
+  total             Decimal             @db.Decimal(14, 2)
+  paid              Decimal             @default(0) @db.Decimal(14, 2)
+  credited          Decimal             @default(0) @db.Decimal(14, 2)
+  cogs              Decimal             @default(0) @db.Decimal(14, 2)
+  irn               String?
+  ackNo             String?
+  ewayBillNo        String?
+  vehicleNo         String?
+  notes             String?
+  createdById       Int
+  createdAt         DateTime            @default(now())
+  retailer          Retailer            @relation(fields: [retailerId], references: [id])
+  lines             SalesLine[]
+  allocations       PaymentAllocation[]
+  creditNotes       CreditNote[]
+  deliveries        Delivery[]
+
+  @@index([date])
+  @@index([retailerId])
+}
+
+model SalesLine {
+  id           Int              @id @default(autoincrement())
+  invoiceId    Int
+  productId    Int?
+  description  String
+  hsn          String
+  unit         String
+  factor       Decimal          @db.Decimal(14, 4)
+  qty          Decimal          @db.Decimal(14, 3)
+  rate         Decimal          @db.Decimal(14, 4)
+  discountPct  Decimal          @default(0) @db.Decimal(5, 2)
+  gstRate      Decimal          @db.Decimal(5, 2)
+  taxable      Decimal          @db.Decimal(14, 2)
+  cgst         Decimal          @db.Decimal(14, 2)
+  sgst         Decimal          @db.Decimal(14, 2)
+  igst         Decimal          @db.Decimal(14, 2)
+  total        Decimal          @db.Decimal(14, 2)
+  cogs         Decimal          @default(0) @db.Decimal(14, 2)
+  returnedQty  Decimal          @default(0) @db.Decimal(14, 3)
+  deliveredQty Decimal          @default(0) @db.Decimal(14, 3)
+  invoice      SalesInvoice     @relation(fields: [invoiceId], references: [id])
+  batches      SalesLineBatch[]
+}
+
+model SalesLineBatch {
+  id          Int       @id @default(autoincrement())
+  lineId      Int
+  batchId     Int
+  qty         Decimal   @db.Decimal(14, 3)
+  returnedQty Decimal   @default(0) @db.Decimal(14, 3)
+  unitCost    Decimal   @db.Decimal(18, 6)
+  line        SalesLine @relation(fields: [lineId], references: [id])
+}
+
+model CreditNote {
+  id          Int              @id @default(autoincrement())
+  number      String           @unique
+  invoiceId   Int
+  retailerId  Int
+  warehouseId Int
+  date        DateTime         @db.Date
+  reason      String
+  taxable     Decimal          @db.Decimal(14, 2)
+  cgst        Decimal          @db.Decimal(14, 2)
+  sgst        Decimal          @db.Decimal(14, 2)
+  igst        Decimal          @db.Decimal(14, 2)
+  roundOff    Decimal          @default(0) @db.Decimal(14, 2)
+  total       Decimal          @db.Decimal(14, 2)
+  toAdvance   Decimal          @default(0) @db.Decimal(14, 2)
+  createdById Int
+  createdAt   DateTime         @default(now())
+  invoice     SalesInvoice     @relation(fields: [invoiceId], references: [id])
+  lines       CreditNoteLine[]
+}
+
+model CreditNoteLine {
+  id           Int        @id @default(autoincrement())
+  creditNoteId Int
+  salesLineId  Int?
+  productId    Int?
+  description  String
+  hsn          String
+  unit         String
+  qty          Decimal    @db.Decimal(14, 3)
+  gstRate      Decimal    @db.Decimal(5, 2)
+  taxable      Decimal    @db.Decimal(14, 2)
+  cgst         Decimal    @db.Decimal(14, 2)
+  sgst         Decimal    @db.Decimal(14, 2)
+  igst         Decimal    @db.Decimal(14, 2)
+  total        Decimal    @db.Decimal(14, 2)
+  cost         Decimal    @default(0) @db.Decimal(14, 2)
+  restock      Restock    @default(NONE)
+  creditNote   CreditNote @relation(fields: [creditNoteId], references: [id])
+}
+
+model Delivery {
+  id           Int            @id @default(autoincrement())
+  number       String         @unique
+  invoiceId    Int
+  warehouseId  Int
+  date         DateTime       @db.Date
+  status       DeliveryStatus @default(PENDING)
+  assigneeId   Int?
+  vehicleNo    String?
+  driverName   String?
+  notes        String?
+  dispatchedAt DateTime?
+  deliveredAt  DateTime?
+  createdAt    DateTime       @default(now())
+  invoice      SalesInvoice   @relation(fields: [invoiceId], references: [id])
+  lines        DeliveryLine[]
+}
+
+model DeliveryLine {
+  id           Int      @id @default(autoincrement())
+  deliveryId   Int
+  salesLineId  Int
+  qty          Decimal  @db.Decimal(14, 3)
+  deliveredQty Decimal  @default(0) @db.Decimal(14, 3)
+  delivery     Delivery @relation(fields: [deliveryId], references: [id])
+}
+
+model Payment {
+  id          Int                 @id @default(autoincrement())
+  number      String              @unique
+  direction   PayDirection
+  retailerId  Int?
+  supplierId  Int?
+  warehouseId Int?
+  date        DateTime            @db.Date
+  method      PayMethod
+  reference   String?
+  amount      Decimal             @db.Decimal(14, 2)
+  unallocated Decimal             @db.Decimal(14, 2)
+  notes       String?
+  reversedAt  DateTime?
+  createdById Int
+  createdAt   DateTime            @default(now())
+  allocations PaymentAllocation[]
+}
+
+model PaymentAllocation {
+  id                Int              @id @default(autoincrement())
+  paymentId         Int
+  salesInvoiceId    Int?
+  purchaseInvoiceId Int?
+  amount            Decimal          @db.Decimal(14, 2)
+  payment           Payment          @relation(fields: [paymentId], references: [id])
+  salesInvoice      SalesInvoice?    @relation(fields: [salesInvoiceId], references: [id])
+  purchaseInvoice   PurchaseInvoice? @relation(fields: [purchaseInvoiceId], references: [id])
+}
+
+model PaymentReminder {
+  id          Int      @id @default(autoincrement())
+  retailerId  Int
+  channel     String
+  message     String
+  createdById Int
+  createdAt   DateTime @default(now())
+}
+
+model Account {
+  id       Int           @id @default(autoincrement())
+  code     String        @unique
+  name     String
+  type     AccountType
+  isCash   Boolean       @default(false)
+  isBank   Boolean       @default(false)
+  system   Boolean       @default(false)
+  active   Boolean       @default(true)
+  lines    JournalLine[]
+}
+
+model JournalEntry {
+  id          Int           @id @default(autoincrement())
+  number      String        @unique
+  date        DateTime      @db.Date
+  narration   String
+  refType     String
+  refId       Int?
+  warehouseId Int?
+  createdById Int
+  createdAt   DateTime      @default(now())
+  lines       JournalLine[]
+
+  @@index([date])
+  @@index([refType, refId])
+}
+
+model JournalLine {
+  id         Int          @id @default(autoincrement())
+  entryId    Int
+  accountId  Int
+  debit      Decimal      @default(0) @db.Decimal(14, 2)
+  credit     Decimal      @default(0) @db.Decimal(14, 2)
+  retailerId Int?
+  supplierId Int?
+  entry      JournalEntry @relation(fields: [entryId], references: [id])
+  account    Account      @relation(fields: [accountId], references: [id])
+
+  @@index([accountId])
+  @@index([retailerId])
+  @@index([supplierId])
+}
+
+model Expense {
+  id          Int      @id @default(autoincrement())
+  number      String   @unique
+  date        DateTime @db.Date
+  accountId   Int
+  paidFromId  Int
+  amount      Decimal  @db.Decimal(14, 2)
+  inputGst    Decimal  @default(0) @db.Decimal(14, 2)
+  warehouseId Int?
+  vendor      String?
+  notes       String?
+  createdById Int
+  createdAt   DateTime @default(now())
+}

@@ -1,0 +1,26 @@
+{
+  "name": "fmcg-wholesale-erp",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "db:start": "npm run db:start -w server",
+    "db:migrate": "npm run db:migrate -w server",
+    "db:seed": "npm run db:seed -w server",
+    "db:demo": "npm run db:demo -w server",
+    "dev:server": "npm run dev -w server",
+    "dev:web": "npm run dev -w web",
+    "build": "npm run build -w server && npm run build -w web",
+    "test": "npm test -w server",
+    "start": "npm start -w server"
+  },
+  "overrides": {
+    "unzipper": "^0.12.5",
+    "uuid": "^11.1.1",
+    "deepmerge-ts": "^8.0.0",
+    "effect": "^3.22.1"
+  }
+}
